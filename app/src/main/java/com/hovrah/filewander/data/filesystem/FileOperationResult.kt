@@ -16,6 +16,7 @@ sealed class FileOperationResult{
         data object DestinationExists : Error()
         data object NotADirectory : Error()
         data object MovingDirectoryIntoItself : Error()
+        data object OverwriteNotSupported : Error() // пока временное решение для перезаписи папок и файлов разных типов
         data object InvalidNewName : Error()
         data object NotEnoughSpace: Error()
         data class Unknown(val message : String) : Error()
