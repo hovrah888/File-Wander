@@ -2,6 +2,7 @@ package com.hovrah.filewander
 
 import com.hovrah.filewander.data.filesystem.FileOperationResult
 import com.hovrah.filewander.data.filesystem.LocalFileSystemManager
+import com.hovrah.filewander.data.filesystem.MAX_NAME_LENGTH
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -68,7 +69,7 @@ class LocalFileSystemManagerCreateDirectoryTest {
             "..",
             "",
             "   ",
-            "a".repeat(41)
+            "a".repeat(MAX_NAME_LENGTH)
         )
 
         invalidNames.forEach { invalidName ->
@@ -87,7 +88,7 @@ class LocalFileSystemManagerCreateDirectoryTest {
         val validNames = listOf(
             "a.1",
             "a..1",
-            "a".repeat(40)
+            "a".repeat(MAX_NAME_LENGTH -1)
         )
 
         validNames.forEach { validName ->
