@@ -6,6 +6,9 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Files.createDirectory
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.NoSuchFileException
+import java.nio.file.AccessDeniedException
 
 // extension-функция для перезаписи "сырого" File -> FileItem
 fun File.toFileItem(): FileItem {
@@ -19,10 +22,17 @@ fun File.toFileItem(): FileItem {
         isDirectory = isDir
     )
 }
-
+const val MAX_NAME_LENGTH = 40
 // реализация интерфейса FileSystemManager внутри соответственного класса
 class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemManager {
-
+    private fun isValidName(name : String) : Boolean {
+        val isInvalid = name.contains("/")
+                || name == "."
+                || name == ".."
+                || name.length >= MAX_NAME_LENGTH
+                || name.isBlank()
+        return isInvalid
+    }
     override suspend fun getFiles(directory: File): GetFilesResult = withContext(dispatcher) {
         if (!directory.exists()) {
             return@withContext GetFilesResult.Error.DirectoryNotFound
@@ -56,9 +66,7 @@ class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemM
         if (!parent.canWrite()){
             return@withContext FileOperationResult.Error.PermissionDenied
         }
-        if (name.contains("/") || name == "." || name == ".." || name.length > 40 || name.isBlank()){
-            return@withContext FileOperationResult.Error.InvalidNewName
-        }
+        if (isValidName(name)) return@withContext FileOperationResult.Error.InvalidNewName
 //        if (parent.usableSpace == 0L) {
 //            return@withContext FileOperationResult.Error.NotEnoughSpace
 //        }
@@ -70,7 +78,7 @@ class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemM
                 ConflictStrategy.FAIL_IF_EXISTS -> {
                     return@withContext FileOperationResult.Error.DestinationExists
                 }
-
+                // пока без OVERWRITE и LEAVE_BOTH
                 else -> {}
             }
         }
@@ -101,8 +109,45 @@ class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemM
         file: File,
         newName: String,
         conflictStrategy: ConflictStrategy
-    ): FileOperationResult {
-        TODO("Not yet implemented")
+    ): FileOperationResult = withContext(dispatcher) {
+        if (!file.exists()) {
+            return@withContext FileOperationResult.Error.FileNotFound
+        }
+
+        if (isValidName(newName)) return@withContext FileOperationResult.Error.InvalidNewName
+
+        if (file.name == newName) {
+            return@withContext FileOperationResult.Success(file)
+        }
+        val parent = file.parentFile ?: return@withContext FileOperationResult.Error.FileNotFound // родитель может вернуть null, если это корневая директория, или относительный путь без указания папки
+        if (!parent.canWrite()) {
+            return@withContext FileOperationResult.Error.PermissionDenied
+        }
+
+        val targetFile = File(parent, newName)
+
+        if (targetFile.exists()){
+            when (conflictStrategy) {
+                ConflictStrategy.FAIL_IF_EXISTS -> {
+                    return@withContext FileOperationResult.Error.DestinationExists
+                }
+                // пока без OVERWRITE и LEAVE_BOTH
+                else -> {}
+            }
+        }
+
+        return@withContext try {
+            val movedPath = Files.move(file.toPath(), targetFile.toPath()) // тут третий необязательный параметр - список опций, управляющих поведением при перемещении
+            FileOperationResult.Success(movedPath.toFile())
+        } catch (e: FileAlreadyExistsException) {
+            FileOperationResult.Error.DestinationExists
+        } catch (e: NoSuchFileException) {
+            FileOperationResult.Error.FileNotFound
+        } catch (e: AccessDeniedException) {
+            FileOperationResult.Error.PermissionDenied
+        } catch (e: IOException) {
+            FileOperationResult.Error.Unknown(e.message ?: "Failed to rename file")
+        }
     }
 
     override suspend fun moveFile(
