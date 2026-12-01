@@ -12,6 +12,7 @@ sealed class FileOperationResult{
     // вложенный sealed class для видов ошибок
     sealed class Error : FileOperationResult() {
         data object FileNotFound : Error()
+        data object DestinationNotFound : Error()
         data object PermissionDenied : Error()
         data object DestinationExists : Error()
         data object NotADirectory : Error()

@@ -154,8 +154,78 @@ class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemM
         file: File,
         newDirectory: File,
         conflictStrategy: ConflictStrategy
-    ): FileOperationResult {
-        TODO("Not yet implemented")
+    ): FileOperationResult = withContext(dispatcher) {
+        if (!file.exists()) {
+            return@withContext FileOperationResult.Error.FileNotFound
+        }
+
+        if (!newDirectory.exists()) {
+            return@withContext FileOperationResult.Error.DestinationNotFound
+        }
+
+        if (!newDirectory.isDirectory) {
+            return@withContext FileOperationResult.Error.NotADirectory
+        }
+
+        val targetDirPath = try {
+            newDirectory.toPath().toRealPath()
+        } catch (e: IOException) {
+            return@withContext FileOperationResult.Error.Unknown(e.message ?: "Failed to resolve destination path")
+        }
+
+        if (file.isDirectory) {
+            try {
+                val sourcePath = file.toPath().toRealPath()
+                if (targetDirPath.startsWith(sourcePath)) { // проверка на вложенность в самого себя
+                    return@withContext FileOperationResult.Error.MovingDirectoryIntoItself
+                }
+            } catch (e: IOException) { // toRealPath может выдавать IOException, поэтому его отлавливаем
+                return@withContext FileOperationResult.Error.Unknown(e.message ?: "Failed to resolve directory path")
+            }
+        }
+
+        val parent = file.parentFile
+        if ((parent != null && !parent.canWrite()) || !newDirectory.canWrite()) {
+            return@withContext FileOperationResult.Error.PermissionDenied
+        }
+
+        if (parent != null) {
+            try {
+                if (parent.toPath().toRealPath() == targetDirPath) {
+                    return@withContext FileOperationResult.Success(file)
+                }
+            } catch (e: IOException) {
+                return@withContext FileOperationResult.Error.Unknown(
+                    e.message ?: "Failed to resolve parent path"
+                )
+            }
+        }
+
+
+        val targetFile = File(newDirectory, file.name)
+
+        if (targetFile.exists()) {
+            when (conflictStrategy) {
+                ConflictStrategy.FAIL_IF_EXISTS -> {
+                    return@withContext FileOperationResult.Error.DestinationExists
+                }
+                // пока без OVERWRITE и LEAVE_BOTH
+                else -> {}
+            }
+        }
+
+        return@withContext try {
+            val movedPath = Files.move(file.toPath(), targetFile.toPath())
+            FileOperationResult.Success(movedPath.toFile())
+        } catch (e: FileAlreadyExistsException) {
+            FileOperationResult.Error.DestinationExists
+        } catch (e: NoSuchFileException) {
+            FileOperationResult.Error.FileNotFound
+        } catch (e: AccessDeniedException) {
+            FileOperationResult.Error.PermissionDenied
+        } catch (e: IOException) {
+            FileOperationResult.Error.Unknown(e.message ?: "Failed to move file")
+        }
     }
 
     override suspend fun deleteFile(file: File): FileOperationResult {
