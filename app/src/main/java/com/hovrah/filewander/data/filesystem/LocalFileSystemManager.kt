@@ -9,6 +9,10 @@ import java.nio.file.Files.createDirectory
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.NoSuchFileException
 import java.nio.file.AccessDeniedException
+import java.nio.file.FileVisitResult
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 // extension-функция для перезаписи "сырого" File -> FileItem
 fun File.toFileItem(): FileItem {
@@ -228,7 +232,33 @@ class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemM
         }
     }
 
-    override suspend fun deleteFile(file: File): FileOperationResult {
-        TODO("Not yet implemented")
+    override suspend fun deleteFile(file: File): FileOperationResult = withContext(dispatcher) {
+        if (!file.exists()) {
+            return@withContext FileOperationResult.Error.FileNotFound
+        }
+
+        // обход и очистка всех файлов снизу вверх (walkFileTree)
+        return@withContext try {                        // в аргументе visitor создан АНОНИМНЫЙ ОБЪЕКТ! по факту, заводить отдельный класс будет избыточно, поэтому можно сделать так
+            Files.walkFileTree(file.toPath(), object : SimpleFileVisitor<Path>() {
+                override fun visitFile(path: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    Files.delete(path) // этот метод умеет бросать AccessDeniedException
+                    //path.toFile().delete() // для теста! при этом случае delete вернет просто false
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                    if (exc != null) throw exc
+                    Files.delete(dir)
+                    return FileVisitResult.CONTINUE
+                }
+            })
+            FileOperationResult.SuccessDeleting
+        } catch (e: NoSuchFileException) {
+            FileOperationResult.Error.FileNotFound
+        } catch (e: AccessDeniedException) {
+            FileOperationResult.Error.PermissionDenied
+        } catch (e: IOException) {
+            FileOperationResult.Error.Unknown(e.message ?: "Failed to delete file")
+        }
     }
 }
