@@ -1,7 +1,5 @@
-package com.hovrah.filewander
+package com.hovrah.filewander.data.filesystem
 
-import com.hovrah.filewander.data.filesystem.FileOperationResult
-import com.hovrah.filewander.data.filesystem.LocalFileSystemManager
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
