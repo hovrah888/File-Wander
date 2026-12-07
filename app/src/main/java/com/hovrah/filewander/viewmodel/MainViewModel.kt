@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.hovrah.filewander.data.filesystem.FileItem
 import com.hovrah.filewander.data.filesystem.FileSystemManager
 import com.hovrah.filewander.data.filesystem.GetFilesResult
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -28,14 +29,18 @@ class MainViewModel(private val fileSystemManager: FileSystemManager, val startD
     )
     val state = _state.asStateFlow()
 
+    private var loadJob: Job? = null // для отмены корутины в openDirectory (см ниже)
 
     init {
         openDirectory(startDestination) // открытие стартовой папки в начале
     }
 
     fun openDirectory(directory: File) {
+        loadJob?.cancel() // чтобы не было состояния логической гонки, нужно отменять предыдущую загрузку,
+        // как только начинается новая. Для этого задачу, которую возвращает launch,
+        // надо хранить в поле, и перед запуском следующей вызывать у неё cancel()
 
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
 
             _state.update { it.copy(currentDirectory = directory, files = FilesState.Loading) }
 
