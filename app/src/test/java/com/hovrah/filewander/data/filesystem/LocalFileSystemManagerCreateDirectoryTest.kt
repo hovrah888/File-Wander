@@ -1,8 +1,5 @@
-package com.hovrah.filewander
+package com.hovrah.filewander.data.filesystem
 
-import com.hovrah.filewander.data.filesystem.FileOperationResult
-import com.hovrah.filewander.data.filesystem.LocalFileSystemManager
-import com.hovrah.filewander.data.filesystem.MAX_NAME_LENGTH
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
