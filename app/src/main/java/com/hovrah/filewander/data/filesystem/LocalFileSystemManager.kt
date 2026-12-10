@@ -1,5 +1,8 @@
 package com.hovrah.filewander.data.filesystem
 
+import com.hovrah.filewander.di.DefaultDispatcher
+import com.hovrah.filewander.di.IoDispatcher
+import jakarta.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -28,7 +31,9 @@ fun File.toFileItem(): FileItem {
 }
 const val MAX_NAME_LENGTH = 40
 // реализация интерфейса FileSystemManager внутри соответственного класса
-class LocalFileSystemManager(val dispatcher : CoroutineDispatcher) : FileSystemManager {
+class LocalFileSystemManager @Inject constructor( // пометка на конструкторе для Hilt, чтобы он знал какой диспетчер точно передать, а не просто условный CoroutineDispatcher
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+    ) : FileSystemManager {
     private fun isValidName(name : String) : Boolean {
         val isInvalid = name.contains("/")
                 || name == "."
