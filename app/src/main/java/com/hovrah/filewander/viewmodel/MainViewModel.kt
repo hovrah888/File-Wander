@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.hovrah.filewander.data.filesystem.FileItem
 import com.hovrah.filewander.data.filesystem.FileSystemManager
 import com.hovrah.filewander.data.filesystem.GetFilesResult
+import com.hovrah.filewander.di.StartDirectory
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import javax.inject.Inject
 
 sealed class FilesState {
     data object Loading : FilesState()
@@ -23,7 +26,12 @@ data class MainScreenState(
     val currentDirectory: File,
     val files: FilesState,
 )
-class MainViewModel(private val fileSystemManager: FileSystemManager, val startDestination: File = File("/storage/emulated/0")) : ViewModel() {
+
+@HiltViewModel // "замена viewmodel factory от hilt"
+class MainViewModel @Inject constructor(
+    private val fileSystemManager: FileSystemManager,
+    @StartDirectory startDestination: File
+) : ViewModel() {
     private val _state = MutableStateFlow<MainScreenState>(
         MainScreenState(currentDirectory = startDestination, files = FilesState.Loading)
     )
