@@ -2,6 +2,8 @@ package com.hovrah.filewander.di
 
 import com.hovrah.filewander.data.filesystem.FileSystemManager
 import com.hovrah.filewander.data.filesystem.LocalFileSystemManager
+import com.hovrah.filewander.data.filesystem.LocalManageStorageManager
+import com.hovrah.filewander.data.filesystem.ManageStorageManager
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -19,4 +21,11 @@ abstract class FileSystemModule {
     @Singleton // один экземпляр на весь контейнер и отдавать его всем
     abstract fun bindFileSystemManager(impl: LocalFileSystemManager): FileSystemManager
 
+
+    // то же самое для интерфейса ManageStorageManager
+    @Binds
+    @Singleton
+    abstract fun bindManageStorageManager(
+        impl: LocalManageStorageManager
+    ): ManageStorageManager
 }
