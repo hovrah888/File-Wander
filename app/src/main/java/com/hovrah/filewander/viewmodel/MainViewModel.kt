@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.hovrah.filewander.data.filesystem.FileItem
 import com.hovrah.filewander.data.filesystem.FileSystemManager
 import com.hovrah.filewander.data.filesystem.GetFilesResult
+import com.hovrah.filewander.data.filesystem.ManageStorageManager
+import com.hovrah.filewander.data.filesystem.ManageStorageResult
 import com.hovrah.filewander.di.StartDirectory
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,22 +27,34 @@ data class MainScreenState(
     // по факту, значения связаны друг с другом и их можно закрыть в общем значении, чтобы предотвратить разбежности
     val currentDirectory: File,
     val files: FilesState,
+    val manageStorage: ManageStorageResult
 )
 
 @HiltViewModel // "замена viewmodel factory от hilt"
 class MainViewModel @Inject constructor(
     private val fileSystemManager: FileSystemManager,
-    @StartDirectory startDestination: File
+    private val manageStorageManager: ManageStorageManager,
+    @StartDirectory startDirectory: File
 ) : ViewModel() {
-    private val _state = MutableStateFlow<MainScreenState>(
-        MainScreenState(currentDirectory = startDestination, files = FilesState.Loading)
+    private val _state = MutableStateFlow(
+        MainScreenState(currentDirectory = startDirectory, files = FilesState.Loading, manageStorage = manageStorageManager.checkExternalStorage())
     )
     val state = _state.asStateFlow()
 
     private var loadJob: Job? = null // для отмены корутины в openDirectory (см ниже)
 
     init {
-        openDirectory(startDestination) // открытие стартовой папки в начале
+        openDirectory(startDirectory) // открытие стартовой папки в начале
+    }
+
+    fun checkStorage() {
+        val previous = _state.value.manageStorage
+        val current = manageStorageManager.checkExternalStorage()
+
+        if (current == previous) return // ничего не изменилось - не трогать экран
+
+        _state.update { it.copy(manageStorage = current) } // при denied тоже показывать файлы, хоть и не все!
+        openDirectory(_state.value.currentDirectory)// доступ изменился в любую сторону - обновить список
     }
 
     fun openDirectory(directory: File) {
