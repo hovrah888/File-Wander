@@ -5,6 +5,7 @@ import com.hovrah.filewander.data.filesystem.FileItem
 import com.hovrah.filewander.data.filesystem.FileOperationResult
 import com.hovrah.filewander.data.filesystem.FileSystemManager
 import com.hovrah.filewander.data.filesystem.GetFilesResult
+import com.hovrah.filewander.data.filesystem.ManageStorageResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +30,7 @@ class MainViewModelTest {
     private data class Setup(
         val viewModel: MainViewModel,
         val fake: FakeFileSystemManager,
+        val manageStorageFake: FakeManageStorageManager,
         val gate: CompletableDeferred<GetFilesResult>,
         val startDir: File,
     )
@@ -36,24 +38,33 @@ class MainViewModelTest {
     private data class LoadedSetup(
         val viewModel: MainViewModel,
         val fake: FakeFileSystemManager,
+        val manageStorageFake: FakeManageStorageManager,
         val startDir: File,
     )
 
     // помощник с затвором (gate)
-    private fun createSuspendedViewModel(startDir: File = File("/storage/emulated/0")) : Setup{
+    private fun createSuspendedViewModel(
+        startDir: File = File("/storage/emulated/0"),
+        initialStorage: ManageStorageResult = ManageStorageResult.GRANTED
+    ): Setup {
         val fake = FakeFileSystemManager()
+        val manageStorageFake = FakeManageStorageManager(initialStorage)
         val gate = CompletableDeferred<GetFilesResult>()
         fake.getFilesHandler = { gate.await() }
-        val viewModel = MainViewModel(fake, startDir)
-        return Setup(viewModel, fake, gate, startDir)
+        val viewModel = MainViewModel(fake, manageStorageFake, startDir)
+        return Setup(viewModel, fake, manageStorageFake, gate, startDir)
     }
 
     // помощник без затвора
-    private fun createLoadedViewModel(startDir: File = File("/storage/emulated/0")) : LoadedSetup {
+    private fun createLoadedViewModel(
+        startDir: File = File("/storage/emulated/0"),
+        initialStorage: ManageStorageResult = ManageStorageResult.GRANTED
+    ): LoadedSetup {
         val fake = FakeFileSystemManager()
-        val viewModel = MainViewModel(fake)
+        val manageStorageFake = FakeManageStorageManager(initialStorage)
+        val viewModel = MainViewModel(fake, manageStorageFake, startDir)
         fake.requestedDirectories.clear()  // стартовый запрос не мешает тестам перехода
-        return LoadedSetup(viewModel, fake, startDir)
+        return LoadedSetup(viewModel, fake, manageStorageFake, startDir)
     }
 
 
@@ -71,9 +82,9 @@ class MainViewModelTest {
             )
         )
 
-        val (viewModel, fake, gate, startDir) = createSuspendedViewModel()
+        val (viewModel, fake, _, gate, startDir) = createSuspendedViewModel()
 
-        assertEquals(MainScreenState(startDir, FilesState.Loading), viewModel.state.value)
+        assertEquals(MainScreenState(startDir, FilesState.Loading, ManageStorageResult.GRANTED), viewModel.state.value)
         assertEquals(listOf(startDir), fake.requestedDirectories)
 
         gate.complete(GetFilesResult.Success(expectedFiles)) // разблокировка
@@ -81,7 +92,8 @@ class MainViewModelTest {
 
         val expectedState = MainScreenState(
             currentDirectory = startDir,
-            files = FilesState.Success(expectedFiles)
+            files = FilesState.Success(expectedFiles),
+            manageStorage = ManageStorageResult.GRANTED
         )
         assertEquals(expectedState, viewModel.state.value)
     }
@@ -89,32 +101,34 @@ class MainViewModelTest {
     @Test
     fun `init sets Error-PermissionDenied state when getFiles fails for startDestination`() = runTest {
 
-        val (viewModel, fake, gate, startDir) = createSuspendedViewModel()
+        val (viewModel, fake, _, gate, startDir) = createSuspendedViewModel()
 
-        assertEquals(MainScreenState(startDir, FilesState.Loading), viewModel.state.value)
+        assertEquals(MainScreenState(startDir, FilesState.Loading, ManageStorageResult.GRANTED), viewModel.state.value)
         assertEquals(listOf(startDir), fake.requestedDirectories)
 
         gate.complete(GetFilesResult.Error.PermissionDenied) // разблокировка
 
         val expectedState = MainScreenState(
             currentDirectory = startDir,
-            files = FilesState.Error(GetFilesResult.Error.PermissionDenied)
+            files = FilesState.Error(GetFilesResult.Error.PermissionDenied),
+            manageStorage = ManageStorageResult.GRANTED
         )
         assertEquals(expectedState, viewModel.state.value)
     }
     @Test
     fun `init sets Error-DirectoryNotFound state when getFiles fails for startDestination`() = runTest {
 
-        val (viewModel, fake, gate, startDir) = createSuspendedViewModel()
+        val (viewModel, fake, _, gate, startDir) = createSuspendedViewModel()
 
-        assertEquals(MainScreenState(startDir, FilesState.Loading), viewModel.state.value)
+        assertEquals(MainScreenState(startDir, FilesState.Loading, ManageStorageResult.GRANTED), viewModel.state.value)
         assertEquals(listOf(startDir), fake.requestedDirectories)
 
         gate.complete(GetFilesResult.Error.DirectoryNotFound) // разблокировка
 
         val expectedState = MainScreenState(
             currentDirectory = startDir,
-            files = FilesState.Error(GetFilesResult.Error.DirectoryNotFound)
+            files = FilesState.Error(GetFilesResult.Error.DirectoryNotFound),
+            manageStorage = ManageStorageResult.GRANTED
         )
         assertEquals(expectedState, viewModel.state.value)
     }
@@ -142,7 +156,8 @@ class MainViewModelTest {
 
         val expectedState = MainScreenState(
             currentDirectory = targetDir,
-            files = FilesState.Success(expectedFiles)
+            files = FilesState.Success(expectedFiles),
+            manageStorage = ManageStorageResult.GRANTED
         )
         assertEquals(expectedState, viewModel.state.value)
     }
@@ -169,7 +184,8 @@ class MainViewModelTest {
 
         val expectedState = MainScreenState(
             currentDirectory = targetDir,
-            files = FilesState.Error(GetFilesResult.Error.PermissionDenied)
+            files = FilesState.Error(GetFilesResult.Error.PermissionDenied),
+            manageStorage = ManageStorageResult.GRANTED
         )
         assertEquals(expectedState, viewModel.state.value)
     }
@@ -195,11 +211,11 @@ class MainViewModelTest {
         fake.getFilesHandler = { gate.await() }
         viewModel.openDirectory(targetDir)
 
-        assertEquals(MainScreenState(targetDir, FilesState.Loading), viewModel.state.value)
+        assertEquals(MainScreenState(targetDir, FilesState.Loading, ManageStorageResult.GRANTED), viewModel.state.value)
         assertEquals(listOf(targetDir), fake.requestedDirectories)
 
         gate.complete(GetFilesResult.Success(expectedFiles))
-        assertEquals(MainScreenState(targetDir, FilesState.Success(expectedFiles)), viewModel.state.value)
+        assertEquals(MainScreenState(targetDir, FilesState.Success(expectedFiles), ManageStorageResult.GRANTED), viewModel.state.value)
     }
 
     @Test
@@ -240,6 +256,120 @@ class MainViewModelTest {
         gateB.complete(GetFilesResult.Success(filesB))
         gateA.complete(GetFilesResult.Success(filesA))   // запоздавший ответ A
 
-        assertEquals(MainScreenState(dirB, FilesState.Success(filesB)), viewModel.state.value)
+        assertEquals(MainScreenState(dirB, FilesState.Success(filesB), ManageStorageResult.GRANTED), viewModel.state.value)
+    }
+
+    // тесты под checkStorage
+
+
+    @Test
+    fun `init sets DENIED manageStorage and still loads startDirectory`() = runTest {
+        val (viewModel, fake, _, gate, startDir) = createSuspendedViewModel(
+            initialStorage = ManageStorageResult.DENIED
+        )
+
+        assertEquals(MainScreenState(startDir, FilesState.Loading, ManageStorageResult.DENIED), viewModel.state.value)
+        assertEquals(listOf(startDir), fake.requestedDirectories)
+
+        gate.complete(GetFilesResult.Success(emptyList()))
+
+        assertEquals(
+            MainScreenState(startDir, FilesState.Success(emptyList()), ManageStorageResult.DENIED),
+            viewModel.state.value
+        )
+    }
+
+    @Test
+    fun `checkStorage updates state to GRANTED and reloads currentDirectory`() = runTest {
+        val (viewModel, fake, manageStorageFake, _) = createLoadedViewModel(
+            initialStorage = ManageStorageResult.DENIED
+        )
+        val currentDir = File("/storage/emulated/0/Documents")
+        viewModel.openDirectory(currentDir)
+        fake.requestedDirectories.clear()
+
+        val expectedFiles = listOf(
+            FileItem(
+                file = File("/storage/emulated/0/Documents/notes.txt"),
+                name = "notes.txt",
+                size = 18L,
+                extension = "txt",
+                lastModified = 1000L,
+                isDirectory = false
+            )
+        )
+        fake.getFilesHandler = { GetFilesResult.Success(expectedFiles) }
+        manageStorageFake.result = ManageStorageResult.GRANTED
+
+        viewModel.checkStorage()
+
+        assertEquals(listOf(currentDir), fake.requestedDirectories)
+        assertEquals(
+            MainScreenState(currentDir, FilesState.Success(expectedFiles), ManageStorageResult.GRANTED),
+            viewModel.state.value
+        )
+    }
+
+    @Test
+    fun `checkStorage updates state to DENIED and reloads currentDirectory`() = runTest {
+        val (viewModel, fake, manageStorageFake, _) = createLoadedViewModel(
+            initialStorage = ManageStorageResult.GRANTED
+        )
+        val currentDir = File("/storage/emulated/0/Documents")
+        viewModel.openDirectory(currentDir)
+        fake.requestedDirectories.clear()
+
+        val expectedFiles = listOf(
+            FileItem(
+                file = File("/storage/emulated/0/Documents/notes.txt"),
+                name = "notes.txt",
+                size = 18L,
+                extension = "txt",
+                lastModified = 1000L,
+                isDirectory = false
+            )
+        )
+
+        fake.getFilesHandler = { GetFilesResult.Success(expectedFiles) }
+        manageStorageFake.result = ManageStorageResult.DENIED
+
+        viewModel.checkStorage()
+
+        assertEquals(listOf(currentDir), fake.requestedDirectories)
+        assertEquals(
+            MainScreenState(currentDir, FilesState.Success(expectedFiles), ManageStorageResult.DENIED),
+            viewModel.state.value
+        )
+
+    }
+
+    @Test
+    fun `checkStorage does not reload directory when status remains GRANTED`() = runTest {
+        val (viewModel, fake, manageStorageFake, _) = createLoadedViewModel(
+            initialStorage = ManageStorageResult.GRANTED
+        )
+
+        assertEquals(1, manageStorageFake.checkCallsCount) // 1 вызов при создании ViewModel (в _state)
+
+        viewModel.checkStorage()
+
+        assertEquals(emptyList<File>(), fake.requestedDirectories)
+        assertEquals(ManageStorageResult.GRANTED, viewModel.state.value.manageStorage)
+        assertEquals(2, manageStorageFake.checkCallsCount) // 2й вызов после checkStorage()
+    }
+
+    @Test
+    fun `checkStorage does not reload directory when status remains DENIED`() = runTest {
+        val (viewModel, fake, manageStorageFake, _) = createLoadedViewModel(
+            initialStorage = ManageStorageResult.DENIED
+        )
+
+        assertEquals(1, manageStorageFake.checkCallsCount) //  1 вызов при создании ViewModel (в _state)
+
+        viewModel.checkStorage()
+
+        assertEquals(emptyList<File>(), fake.requestedDirectories)
+        assertEquals(ManageStorageResult.DENIED, viewModel.state.value.manageStorage)
+        assertEquals(2, manageStorageFake.checkCallsCount) // 2й вызов после checkStorage()
     }
 }
