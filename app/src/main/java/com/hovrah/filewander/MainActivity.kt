@@ -1,5 +1,6 @@
 package com.hovrah.filewander
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,20 +23,18 @@ import com.hovrah.filewander.viewmodel.MainViewModel
 import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint // разрешает в этом классе получать зависимости через hilt (то есть, во всем MainActivity)
 class MainActivity : ComponentActivity() {
+    @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             FileWanderTheme {
-                val viewModel: MainViewModel = hiltViewModel()
-                val state by viewModel.state.collectAsStateWithLifecycle()
-                Text(text = state.toString())
-//                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-//                    Greeting(
-//                        name = "Android",
-//                        modifier = Modifier.padding(innerPadding)
-//                    )
-//                }
+
+                Scaffold(modifier = Modifier.fillMaxSize()) {
+                    val viewModel: MainViewModel = hiltViewModel()
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    Text(text = state.toString())
+                }
             }
         }
     }
