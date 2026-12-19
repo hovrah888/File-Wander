@@ -99,7 +99,7 @@ private fun FileTypeBadge(
     }
 
     Surface(
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(55.dp),
         shape = RoundedCornerShape(12.dp),
         color = containerColor
     ) {
