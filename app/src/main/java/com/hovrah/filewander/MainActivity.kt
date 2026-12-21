@@ -18,6 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hovrah.filewander.ui.components.FileItemContainer
 import com.hovrah.filewander.ui.theme.FileWanderTheme
 import com.hovrah.filewander.viewmodel.MainViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,11 +30,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             FileWanderTheme {
+                val viewModel: MainViewModel = hiltViewModel()
+                val state by viewModel.state.collectAsStateWithLifecycle()
 
-                Scaffold(modifier = Modifier.fillMaxSize()) {
-                    val viewModel: MainViewModel = hiltViewModel()
-                    val state by viewModel.state.collectAsStateWithLifecycle()
-                    Text(text = state.toString())
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    FileItemContainer(
+                        files = state.files,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                        onFileClick = {
+                            viewModel.openDirectory(it.file)
+                        }
+                    )
                 }
             }
         }
