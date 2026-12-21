@@ -28,7 +28,7 @@ import java.io.File
 fun FileItemContainer(
     files: FilesState,
     modifier: Modifier = Modifier,
-    onDismissError: () -> Unit = {}
+    onFileClick: (FileItem) -> Unit
 ) {
     when (files) {
         is FilesState.Success -> {
@@ -43,7 +43,7 @@ fun FileItemContainer(
                     items(items = files.files, key = { it.file.path }) { item ->
                         FileItemTile(
                             fileItem = item,
-                            onClick = {}
+                            onClick = { onFileClick(item) }
                         )
                     }
                 }
@@ -52,7 +52,7 @@ fun FileItemContainer(
                     modifier = modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "Folder is empty")
+                    Text(text = "Folder is empty") // или отключен MANAGE_EXTERNAL_STORAGE
                 }
             }
         }
@@ -72,26 +72,15 @@ fun FileItemContainer(
                 is GetFilesResult.Error.DirectoryNotFound -> "Folder not found"
                 is GetFilesResult.Error.PermissionDenied -> "Permission denied"
                 is GetFilesResult.Error.NotADirectory -> "Current path is not a folder"
-                is GetFilesResult.Error.Unknown -> "Unknown error"
+                is GetFilesResult.Error.Unknown -> files.error.message
             }
 
             Box(
                 modifier = modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = errorMessage)
+                Text(text = "Cannot open folder: $errorMessage")
             }
-
-            AlertDialog(
-                onDismissRequest = onDismissError,
-                title = { Text(text = "Error") },
-                text = { Text(text = errorMessage) },
-                confirmButton = {
-                    TextButton(onClick = onDismissError) {
-                        Text(text = "Ok")
-                    }
-                }
-            )
         }
     }
 }
@@ -145,7 +134,9 @@ private fun FileItemContainerPreview() {
 
     FileWanderTheme {
         FileItemContainer(
-            files = FilesState.Error(GetFilesResult.Error.PermissionDenied)
+            files = FilesState.Error(GetFilesResult.Error.NotADirectory),
+            //files = FilesState.Success(sampleFiles),
+            onFileClick = {}
         )
     }
 }
