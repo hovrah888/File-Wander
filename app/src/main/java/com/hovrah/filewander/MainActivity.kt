@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -21,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hovrah.filewander.ui.components.FileItemContainer
 import com.hovrah.filewander.ui.theme.FileWanderTheme
 import com.hovrah.filewander.viewmodel.MainViewModel
+import com.hovrah.filewander.viewmodel.SortOrder
+import com.hovrah.filewander.viewmodel.SortType
 import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint // разрешает в этом классе получать зависимости через hilt (то есть, во всем MainActivity)
 class MainActivity : ComponentActivity() {
@@ -33,6 +36,10 @@ class MainActivity : ComponentActivity() {
                 val viewModel: MainViewModel = hiltViewModel()
                 val state by viewModel.state.collectAsStateWithLifecycle()
 
+                LaunchedEffect(Unit) {
+                    viewModel.changeSort(SortType.SIZE, SortOrder.DESCENDING)
+                }
+
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     FileItemContainer(
                         files = state.files,
@@ -40,7 +47,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(innerPadding),
                         onFileClick = {
-                            viewModel.openDirectory(it.file)
+                            viewModel.clickFile(it)
                         }
                     )
                 }
