@@ -105,7 +105,7 @@ class MainViewModel @Inject constructor(
 
     fun changeSort(type: SortType, order: SortOrder) { // для обновления способа сортировки
         _state.update { current ->
-            val updatedFiles = when (val filesState = current.files) {
+            val updatedFiles = when (val filesState = current.files) { // проверка на валидность файлов
                 is FilesState.Success -> FilesState.Success(
                     sortFiles(filesState.files, type, order)
                 )
