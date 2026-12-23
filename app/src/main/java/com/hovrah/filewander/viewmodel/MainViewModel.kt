@@ -27,7 +27,9 @@ data class MainScreenState(
     // по факту, значения связаны друг с другом и их можно закрыть в общем значении, чтобы предотвратить разбежности
     val currentDirectory: File,
     val files: FilesState,
-    val manageStorage: ManageStorageResult
+    val manageStorage: ManageStorageResult,
+    val sortType: SortType = SortType.NAME,
+    val sortOrder: SortOrder = SortOrder.ASCENDING
 )
 
 enum class SortType { NAME, SIZE, DATE, EXTENSION }
@@ -73,7 +75,7 @@ class MainViewModel @Inject constructor(
             val result = fileSystemManager.getFiles(directory)
 
             val newFilesState = when (result) {
-                is GetFilesResult.Success -> FilesState.Success(sortFiles(result.files))
+                is GetFilesResult.Success -> FilesState.Success(sortFiles(result.files, _state.value.sortType, _state.value.sortOrder))
                 is GetFilesResult.Error -> FilesState.Error(result)
             }
 
@@ -99,6 +101,22 @@ class MainViewModel @Inject constructor(
         val foldersFirst = compareBy<FileItem> { !it.isDirectory }.then(directed)
 
         return files.sortedWith(foldersFirst)
+    }
+
+    fun changeSort(type: SortType, order: SortOrder) { // для обновления способа сортировки
+        _state.update { current ->
+            val updatedFiles = when (val filesState = current.files) {
+                is FilesState.Success -> FilesState.Success(
+                    sortFiles(filesState.files, type, order)
+                )
+                else -> filesState
+            }
+            current.copy(
+                sortType = type,
+                sortOrder = order,
+                files = updatedFiles
+            )
+        }
     }
 
     fun clickFile(fileItem : FileItem){
