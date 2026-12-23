@@ -30,6 +30,9 @@ data class MainScreenState(
     val manageStorage: ManageStorageResult
 )
 
+enum class SortType { NAME, SIZE, DATE, EXTENSION }
+enum class SortOrder { ASCENDING, DESCENDING }
+
 @HiltViewModel // "замена viewmodel factory от hilt"
 class MainViewModel @Inject constructor(
     private val fileSystemManager: FileSystemManager,
@@ -70,13 +73,36 @@ class MainViewModel @Inject constructor(
             val result = fileSystemManager.getFiles(directory)
 
             val newFilesState = when (result) {
-                is GetFilesResult.Success -> FilesState.Success(result.files)
+                is GetFilesResult.Success -> FilesState.Success(sortFiles(result.files))
                 is GetFilesResult.Error -> FilesState.Error(result)
             }
 
             _state.update { it.copy(currentDirectory = directory, files = newFilesState) }
 
         }
+    }
+
+    fun sortFiles(files: List<FileItem>, type: SortType, order: SortOrder): List<FileItem> {
+        val byName = compareBy<FileItem> { it.name.lowercase() }
+
+        val byType = when (type) { // по какому критерию
+            SortType.NAME -> byName
+            SortType.SIZE -> compareBy<FileItem> { it.size }.then(byName)
+            SortType.DATE -> TODO()
+            SortType.EXTENSION -> TODO()
+        }
+
+        // в каком порядке
+        val directed = if (order == SortOrder.ASCENDING) byType else byType.reversed()
+
+        // первыми будут папки
+        val foldersFirst = compareBy<FileItem> { !it.isDirectory }.then(directed)
+
+        return files.sortedWith(foldersFirst)
+    }
+
+    fun clickFile(fileItem : FileItem){
+        if (fileItem.isDirectory) openDirectory(fileItem.file)
     }
 
 }
