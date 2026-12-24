@@ -35,11 +35,7 @@ class MainActivity : ComponentActivity() {
             FileWanderTheme {
                 val viewModel: MainViewModel = hiltViewModel()
                 val state by viewModel.state.collectAsStateWithLifecycle()
-
-                LaunchedEffect(Unit) {
-                    viewModel.changeSort(SortType.SIZE, SortOrder.DESCENDING)
-                }
-
+                viewModel.changeSort(SortType.SIZE, SortOrder.DESCENDING)
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     FileItemContainer(
                         files = state.files,
