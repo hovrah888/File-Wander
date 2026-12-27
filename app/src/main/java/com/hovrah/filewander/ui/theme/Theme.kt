@@ -9,7 +9,29 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+
+@Immutable
+data class WarningBannerColors(
+    val background: Color,
+    val content: Color
+)
+
+private val LightWarningBannerColors = WarningBannerColors(
+    background = WarningBannerBackgroundLight,
+    content = WarningBannerContentLight
+)
+
+private val DarkWarningBannerColors = WarningBannerColors(
+    background = WarningBannerBackgroundDark,
+    content = WarningBannerContentDark
+)
+
+val LocalWarningBannerColors = staticCompositionLocalOf { LightWarningBannerColors }
 
 private val DarkColorScheme = darkColorScheme(
     primary = Purple80,
@@ -50,9 +72,13 @@ fun FileWanderTheme(
         else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    val warningBannerColors = if (darkTheme) DarkWarningBannerColors else LightWarningBannerColors
+
+    CompositionLocalProvider(LocalWarningBannerColors provides warningBannerColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }
