@@ -29,8 +29,15 @@ data class MainScreenState(
     val files: FilesState,
     val manageStorage: ManageStorageResult,
     val sortType: SortType = SortType.NAME,
-    val sortOrder: SortOrder = SortOrder.ASCENDING
-)
+    val sortOrder: SortOrder = SortOrder.ASCENDING,
+
+    // стеки для истории навигации
+    val backStack: List<File> = emptyList(),
+    val frontStack: List<File> = emptyList()
+) {
+    val canGoBack: Boolean get() = backStack.isNotEmpty()
+    val canGoForward: Boolean get() = frontStack.isNotEmpty()
+}
 
 enum class SortType { NAME, SIZE, DATE, EXTENSION }
 enum class SortOrder { ASCENDING, DESCENDING }
@@ -49,39 +56,73 @@ class MainViewModel @Inject constructor(
     private var loadJob: Job? = null // для отмены корутины в openDirectory (см ниже)
 
     init {
-        openDirectory(startDirectory) // открытие стартовой папки в начале
+        loadDirectory(startDirectory) // открытие стартовой папки в начале без записи в историю
     }
 
-    fun checkStorage() {
+
+    // вынесение логики для "разделения по обязанностям"
+    private fun loadDirectory(directory: File){
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(files = FilesState.Loading) } // только files (currentDirectory из обоих update внутри launch уходит, к моменту загрузки он уже выставлен)
+            val result = fileSystemManager.getFiles(directory)
+            val newFilesState = when (result) {
+                is GetFilesResult.Success -> FilesState.Success(sortFiles(result.files, _state.value.sortType, _state.value.sortOrder))
+                is GetFilesResult.Error -> FilesState.Error(result)
+            }
+            _state.update { it.copy(files = newFilesState) } // тоже только files
+        }
+    }
+
+    // функция проверки доступа к хранилищу
+    fun checkStorage() { // вызывает только loadDirectory, без обновления стеков
         val previous = _state.value.manageStorage
         val current = manageStorageManager.checkExternalStorage()
 
         if (current == previous) return // ничего не изменилось - не трогать экран
 
         _state.update { it.copy(manageStorage = current) } // при denied тоже показывать файлы, хоть и не все!
-        openDirectory(_state.value.currentDirectory)// доступ изменился в любую сторону - обновить список
+
+        loadDirectory(_state.value.currentDirectory) // доступ изменился в любую сторону - обновить список без влияния на историю
     }
 
-    fun openDirectory(directory: File) {
-        loadJob?.cancel() // чтобы не было состояния логической гонки, нужно отменять предыдущую загрузку,
-        // как только начинается новая. Для этого задачу, которую возвращает launch,
-        // надо хранить в поле, и перед запуском следующей вызывать у неё cancel()
+    fun openDirectory(directory: File) { // стеки + loadDirectory
+        val current = _state.value.currentDirectory
+        if (directory == current) return
 
-        loadJob = viewModelScope.launch {
-
-            _state.update { it.copy(currentDirectory = directory, files = FilesState.Loading) }
-
-            // Получаем файлы
-            val result = fileSystemManager.getFiles(directory)
-
-            val newFilesState = when (result) {
-                is GetFilesResult.Success -> FilesState.Success(sortFiles(result.files, _state.value.sortType, _state.value.sortOrder))
-                is GetFilesResult.Error -> FilesState.Error(result)
-            }
-
-            _state.update { it.copy(currentDirectory = directory, files = newFilesState) }
-
+        _state.update {
+            it.copy(
+                currentDirectory = directory,
+                backStack = it.backStack + current,
+                frontStack = emptyList()
+            )
         }
+        loadDirectory(directory)
+    }
+
+    fun goBack() { // стеки + loadDirectory
+        val previous = _state.value.backStack.lastOrNull() ?: return // посмотреть верхний
+
+        _state.update {
+            it.copy(
+                currentDirectory = previous,
+                backStack = it.backStack.dropLast(1), // аналог pop
+                frontStack = it.frontStack + it.currentDirectory // аналог push
+            )
+        }
+        loadDirectory(previous)
+    }
+    fun goForward() { // стеки + loadDirectory
+        val next = _state.value.frontStack.lastOrNull() ?: return
+
+        _state.update {
+            it.copy(
+                currentDirectory = next,
+                backStack = it.backStack + it.currentDirectory,
+                frontStack = it.frontStack.dropLast(1)
+            )
+        }
+        loadDirectory(next)
     }
 
     fun sortFiles(files: List<FileItem>, type: SortType, order: SortOrder): List<FileItem> {
