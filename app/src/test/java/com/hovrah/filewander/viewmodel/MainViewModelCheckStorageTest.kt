@@ -16,7 +16,7 @@ class MainViewModelCheckStorageTest {
 
     @Test
     fun `checkStorage updates state to GRANTED and reloads currentDirectory`() = runTest {
-        val (viewModel, fake, manageStorageFake, _) = createLoadedViewModel(
+        val (viewModel, fake, manageStorageFake, startDir) = createLoadedViewModel(
             initialStorage = ManageStorageResult.DENIED
         )
         val currentDir = File("/storage/emulated/0/Documents")
@@ -40,14 +40,14 @@ class MainViewModelCheckStorageTest {
 
         assertEquals(listOf(currentDir), fake.requestedDirectories)
         assertEquals(
-            MainScreenState(currentDir, FilesState.Success(expectedFiles), ManageStorageResult.GRANTED),
+            MainScreenState(currentDir, FilesState.Success(expectedFiles), ManageStorageResult.GRANTED, backStack = listOf(startDir)),
             viewModel.state.value
         )
     }
 
     @Test
     fun `checkStorage updates state to DENIED and reloads currentDirectory`() = runTest {
-        val (viewModel, fake, manageStorageFake, _) = createLoadedViewModel(
+        val (viewModel, fake, manageStorageFake, startDir) = createLoadedViewModel(
             initialStorage = ManageStorageResult.GRANTED
         )
         val currentDir = File("/storage/emulated/0/Documents")
@@ -72,7 +72,7 @@ class MainViewModelCheckStorageTest {
 
         assertEquals(listOf(currentDir), fake.requestedDirectories)
         assertEquals(
-            MainScreenState(currentDir, FilesState.Success(expectedFiles), ManageStorageResult.DENIED),
+            MainScreenState(currentDir, FilesState.Success(expectedFiles), ManageStorageResult.DENIED, backStack = listOf(startDir)),
             viewModel.state.value
         )
     }
