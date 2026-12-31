@@ -17,7 +17,7 @@ class MainViewModelOpenDirectoryTest {
 
     @Test
     fun `openDirectory updates state with new directory and files on success`() = runTest {
-        val (viewModel, fake) = createLoadedViewModel()
+        val (viewModel, fake, _, startDir) = createLoadedViewModel()
         val targetDir = File("/storage/emulated/0/Documents")
         val expectedFiles = listOf(
             FileItem(
@@ -36,7 +36,8 @@ class MainViewModelOpenDirectoryTest {
         val expectedState = MainScreenState(
             currentDirectory = targetDir,
             files = FilesState.Success(expectedFiles),
-            manageStorage = ManageStorageResult.GRANTED
+            manageStorage = ManageStorageResult.GRANTED,
+            backStack = listOf(startDir)
         )
         assertEquals(expectedState, viewModel.state.value)
     }
@@ -53,7 +54,7 @@ class MainViewModelOpenDirectoryTest {
 
     @Test
     fun `openDirectory updates state with Error and new directory when fileSystemManager fails`() = runTest {
-        val (viewModel, fake) = createLoadedViewModel()
+        val (viewModel, fake, _, startDir) = createLoadedViewModel()
         val targetDir = File("/storage/emulated/0/Restricted")
         fake.getFilesHandler = { GetFilesResult.Error.PermissionDenied }
 
@@ -62,14 +63,15 @@ class MainViewModelOpenDirectoryTest {
         val expectedState = MainScreenState(
             currentDirectory = targetDir,
             files = FilesState.Error(GetFilesResult.Error.PermissionDenied),
-            manageStorage = ManageStorageResult.GRANTED
+            manageStorage = ManageStorageResult.GRANTED,
+            backStack = listOf(startDir)
         )
         assertEquals(expectedState, viewModel.state.value)
     }
 
     @Test
     fun `openDirectory shows Loading state during directory transition`() = runTest {
-        val (viewModel, fake) = createLoadedViewModel()
+        val (viewModel, fake, _, startDir) = createLoadedViewModel()
         val targetDir = File("/storage/emulated/0/Download")
         val expectedFiles = listOf(
             FileItem(
@@ -86,16 +88,22 @@ class MainViewModelOpenDirectoryTest {
         fake.getFilesHandler = { gate.await() }
         viewModel.openDirectory(targetDir)
 
-        assertEquals(MainScreenState(targetDir, FilesState.Loading, ManageStorageResult.GRANTED), viewModel.state.value)
+        assertEquals(
+            MainScreenState(targetDir, FilesState.Loading, ManageStorageResult.GRANTED, backStack = listOf(startDir)),
+            viewModel.state.value
+        )
         assertEquals(listOf(targetDir), fake.requestedDirectories)
 
         gate.complete(GetFilesResult.Success(expectedFiles))
-        assertEquals(MainScreenState(targetDir, FilesState.Success(expectedFiles), ManageStorageResult.GRANTED), viewModel.state.value)
+        assertEquals(
+            MainScreenState(targetDir, FilesState.Success(expectedFiles), ManageStorageResult.GRANTED, backStack = listOf(startDir)),
+            viewModel.state.value
+        )
     }
 
     @Test
     fun `openDirectory with race condition`() = runTest {
-        val (viewModel, fake) = createLoadedViewModel()
+        val (viewModel, fake, _, startDir) = createLoadedViewModel()
 
         val dirA = File("/storage/emulated/0/A")
         val dirB = File("/storage/emulated/0/B")
@@ -131,6 +139,9 @@ class MainViewModelOpenDirectoryTest {
         gateB.complete(GetFilesResult.Success(filesB))
         gateA.complete(GetFilesResult.Success(filesA)) // запоздавший ответ A
 
-        assertEquals(MainScreenState(dirB, FilesState.Success(filesB), ManageStorageResult.GRANTED), viewModel.state.value)
+        assertEquals(
+            MainScreenState(dirB, FilesState.Success(filesB), ManageStorageResult.GRANTED, backStack = listOf(startDir, dirA)),
+            viewModel.state.value
+        )
     }
 }
